@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GULF WAR MONITOR // LIVE OSINT</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background: #030508;
+      color: #e0e0e0;
+      font-family: 'Rajdhani', sans-serif;
+      overflow-x: hidden;
+    }
+    .mono { font-family: 'Share Tech Mono', monospace; }
+    .orbitron { font-family: 'Orbitron', sans-serif; }
+
+    /* Scanline overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.07) 2px,
+        rgba(0,0,0,0.07) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* Grid bg */
+    .grid-bg {
+      background-image:
+        linear-gradient(rgba(255,40,40,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,40,40,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* Pulse dot */
+    .pulse-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #ff2222;
+      box-shadow: 0 0 0 0 rgba(255,34,34,0.7);
+      animation: pulse 1.4s infinite;
+    }
+    @keyframes pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(255,34,34,0.7); }
+      70%  { box-shadow: 0 0 0 10px rgba(255,34,34,0); }
+      100% { box-shadow: 0 0 0 0 rgba(255,34,34,0); }
+    }
+
+    /* Glow effects */
+    .glow-red    { text-shadow: 0 0 20px rgba(255,40,40,0.8), 0 0 40px rgba(255,40,40,0.4); }
+    .glow-orange { text-shadow: 0 0 20px rgba(255,140,0,0.8), 0 0 40px rgba(255,140,0,0.4); }
+    .glow-yellow { text-shadow: 0 0 20px rgba(255,210,0,0.8); }
+    .glow-green  { text-shadow: 0 0 20px rgba(0,255,120,0.8); }
+
+    .border-glow-red    { box-shadow: 0 0 20px rgba(255,40,40,0.25), inset 0 0 20px rgba(255,40,40,0.05); }
+    .border-glow-orange { box-shadow: 0 0 20px rgba(255,140,0,0.25), inset 0 0 20px rgba(255,140,0,0.05); }
+    .border-glow-green  { box-shadow: 0 0 20px rgba(0,255,120,0.2), inset 0 0 20px rgba(0,255,120,0.03); }
+
+    /* Stat card */
+    .stat-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 4px;
+      transition: all 0.2s;
+    }
+    .stat-card:hover {
+      background: rgba(255,255,255,0.06);
+      border-color: rgba(255,40,40,0.3);
+    }
+
+    /* Progress bar */
+    .bar-fill {
+      height: 6px;
+      border-radius: 3px;
+      transition: width 1.5s ease;
+    }
+
+    /* Ticker */
+    .ticker-wrap {
+      overflow: hidden;
+      background: rgba(255,30,30,0.08);
+      border-top: 1px solid rgba(255,30,30,0.3);
+      border-bottom: 1px solid rgba(255,30,30,0.3);
+    }
+    .ticker-content {
+      display: inline-block;
+      white-space: nowrap;
+      animation: ticker 45s linear infinite;
+    }
+    @keyframes ticker {
+      0%   { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    /* Timeline */
+    .timeline-line {
+      border-left: 2px solid rgba(255,40,40,0.3);
+    }
+    .timeline-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      border: 2px solid #ff2222;
+      background: #030508;
+      margin-left: -6px;
+    }
+
+    /* Country badge */
+    .country-badge {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 2px;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+    }
+
+    /* Section header */
+    .section-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      color: rgba(255,40,40,0.7);
+      text-transform: uppercase;
+    }
+
+    /* Threat level bar */
+    .threat-segment {
+      flex: 1;
+      height: 8px;
+      margin: 0 1px;
+      border-radius: 2px;
+    }
+
+    /* Flicker animation */
+    @keyframes flicker {
+      0%, 95%, 100% { opacity: 1; }
+      96% { opacity: 0.7; }
+      97% { opacity: 1; }
+      98% { opacity: 0.5; }
+      99% { opacity: 1; }
+    }
+    .flicker { animation: flicker 8s infinite; }
+
+    /* Number counter animation */
+    .counter { transition: all 0.5s; }
+
+    .tag-hostile { background: rgba(255,40,40,0.15); border: 1px solid rgba(255,40,40,0.35); color: #ff6666; }
+    .tag-neutral { background: rgba(255,180,0,0.1); border: 1px solid rgba(255,180,0,0.3); color: #ffcc44; }
+    .tag-allied  { background: rgba(0,200,100,0.1); border: 1px solid rgba(0,200,100,0.3); color: #44ffaa; }
+
+    /* Radar circle */
+    @keyframes radar-sweep {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+    .radar-sweep {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, transparent 0deg, rgba(255,40,40,0.25) 30deg, transparent 30deg);
+      animation: radar-sweep 4s linear infinite;
+    }
+  </style>
+</head>
+<body class="grid-bg min-h-screen">
+
+  <!-- TOP BAR -->
+  <div class="flex items-center justify-between px-4 md:px-8 py-3 border-b border-red-900/40" style="background: rgba(0,0,0,0.6);">
+    <div class="flex items-center gap-3">
+      <div class="pulse-dot"></div>
+      <span class="orbitron text-xs font-bold tracking-widest text-red-500">LIVE OSINT</span>
+      <span class="mono text-xs text-gray-500 hidden md:block">// GULF WAR SITUATION MONITOR</span>
+    </div>
+    <div class="orbitron text-sm font-bold tracking-widest text-white flicker" id="clock">--:--:-- UTC</div>
+    <div class="flex items-center gap-2">
+      <span class="mono text-xs text-gray-500 hidden md:block">DAY</span>
+      <span class="orbitron text-lg font-black text-red-500 glow-red">06</span>
+    </div>
+  </div>
+
+  <!-- TICKER -->
+  <div class="ticker-wrap py-2">
+    <div class="ticker-content mono text-xs text-red-400 px-4">
+      🔴 US-ISRAEL OPERATION EPIC FURY / ROARING LION — DAY 6 &nbsp;|&nbsp;
+      IRGC OPERATION TRUE PROMISE IV ACTIVE &nbsp;|&nbsp;
+      ~2,000 TARGETS STRUCK IN IRAN BY CENTCOM &nbsp;|&nbsp;
+      STRAIT OF HORMUZ CLOSED — OIL SUPPLY DISRUPTED &nbsp;|&nbsp;
+      SUPREME LEADER KHAMENEI ASSASSINATED FEB 28 &nbsp;|&nbsp;
+      UAE CONSIDERING MILITARY STRIKE ON IRAN — AXIOS &nbsp;|&nbsp;
+      US SENATE BACKS TRUMP WAR POWERS 53-47 &nbsp;|&nbsp;
+      USS SUBMARINE SINKS IRANIAN FRIGATE IRIS DENA &nbsp;|&nbsp;
+      EMIRATES + ETIHAD FLIGHTS PARTIALLY RESUMED — CHECK AIRLINES BEFORE TRAVEL &nbsp;|&nbsp;
+      US STATE DEPT: "DEPART NOW" — 14+ MIDDLE EAST COUNTRIES &nbsp;|&nbsp;
+      OIL ANALYSTS: $100/BARREL IF HORMUZ STAYS CLOSED &nbsp;|&nbsp;
+      &nbsp;&nbsp;&nbsp;
+      🔴 US-ISRAEL OPERATION EPIC FURY / ROARING LION — DAY 6 &nbsp;|&nbsp;
+      IRGC OPERATION TRUE PROMISE IV ACTIVE &nbsp;|&nbsp;
+      ~2,000 TARGETS STRUCK IN IRAN BY CENTCOM &nbsp;|&nbsp;
+      STRAIT OF HORMUZ CLOSED — OIL SUPPLY DISRUPTED &nbsp;|&nbsp;
+      SUPREME LEADER KHAMENEI ASSASSINATED FEB 28 &nbsp;|&nbsp;
+      UAE CONSIDERING MILITARY STRIKE ON IRAN — AXIOS &nbsp;|&nbsp;
+      US SENATE BACKS TRUMP WAR POWERS 53-47 &nbsp;|&nbsp;
+      USS SUBMARINE SINKS IRANIAN FRIGATE IRIS DENA &nbsp;|&nbsp;
+      EMIRATES + ETIHAD FLIGHTS PARTIALLY RESUMED — CHECK AIRLINES BEFORE TRAVEL &nbsp;|&nbsp;
+      US STATE DEPT: "DEPART NOW" — 14+ MIDDLE EAST COUNTRIES &nbsp;|&nbsp;
+      OIL ANALYSTS: $100/BARREL IF HORMUZ STAYS CLOSED
+    </div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="max-w-screen-xl mx-auto px-4 md:px-6 py-6 space-y-6">
+
+    <!-- HEADLINE -->
+    <div class="text-center py-4">
+      <div class="section-label mb-2">OPERATION STATUS // VERIFIED OSINT</div>
+      <h1 class="orbitron text-2xl md:text-4xl font-black text-white glow-red tracking-wider">IRAN WAR MONITOR</h1>
+      <p class="mono text-xs text-gray-500 mt-2">LAST UPDATED: 05 MAR 2026 · SOURCES: AL JAZEERA · WIKIPEDIA · CENTCOM · UAE MOD · CRITICALTHREATS.ORG · AXIOS</p>
+    </div>
+
+    <!-- TOP STATS ROW -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+
+      <div class="stat-card p-4 border-glow-red border-red-900/40">
+        <div class="section-label mb-2">IRAN MISSILES (UAE)</div>
+        <div class="orbitron text-3xl md:text-4xl font-black text-red-500 glow-red">189</div>
+        <div class="mono text-xs text-gray-500 mt-1">BALLISTIC · CONFIRMED</div>
+        <div class="mt-3">
+          <div class="flex justify-between mono text-xs mb-1">
+            <span class="text-green-400">INTERCEPTED</span><span>172</span>
+          </div>
+          <div class="w-full bg-gray-800 rounded h-1.5">
+            <div class="bar-fill bg-green-500" style="width:91%"></div>
+          </div>
+          <div class="flex justify-between mono text-xs mt-1">
+            <span class="text-red-400">IMPACT</span><span>17</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-card p-4 border-glow-orange border-orange-900/40">
+        <div class="section-label mb-2">IRAN DRONES (UAE)</div>
+        <div class="orbitron text-3xl md:text-4xl font-black text-orange-400 glow-orange">941</div>
+        <div class="mono text-xs text-gray-500 mt-1">SHAHED-TYPE UAVs</div>
+        <div class="mt-3">
+          <div class="flex justify-between mono text-xs mb-1">
+            <span class="text-green-400">INTERCEPTED</span><span>884</span>
+          </div>
+          <div class="w-full bg-gray-800 rounded h-1.5">
+            <div class="bar-fill bg-orange-500" style="width:94%"></div>
+          </div>
+          <div class="flex justify-between mono text-xs mt-1">
+            <span class="text-red-400">IMPACT</span><span>57</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-card p-4">
+        <div class="section-label mb-2">CASUALTIES (UAE)</div>
+        <div class="orbitron text-3xl md:text-4xl font-black text-yellow-400 glow-yellow">81</div>
+        <div class="mono text-xs text-gray-500 mt-1">TOTAL KIA + WIA</div>
+        <div class="mt-3 space-y-1">
+          <div class="flex justify-between mono text-xs">
+            <span class="text-red-400">KIA</span><span class="text-red-400">3</span>
+          </div>
+          <div class="flex justify-between mono text-xs">
+            <span class="text-orange-400">WIA</span><span class="text-orange-400">78</span>
+          </div>
+          <div class="flex justify-between mono text-xs">
+            <span class="text-gray-500">IRAN KIA</span><span>1,230+</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-card p-4 border-glow-green border-green-900/40">
+        <div class="section-label mb-2">INTERCEPT RATE</div>
+        <div class="orbitron text-3xl md:text-4xl font-black text-green-400 glow-green">95%</div>
+        <div class="mono text-xs text-gray-500 mt-1">UAE AIR DEFENSE</div>
+        <div class="mt-3 space-y-1 mono text-xs">
+          <div class="flex justify-between">
+            <span class="text-gray-400">THAAD</span><span class="text-green-400">ACTIVE</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-gray-400">PATRIOT</span><span class="text-green-400">ACTIVE</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-gray-400">BARAK-8</span><span class="text-green-400">ACTIVE</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- MIDDLE SECTION: Map + Timeline -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+      <!-- THEATER MAP (SVG) -->
+      <div class="md:col-span-2 stat-card p-4 border-glow-red">
+        <div class="section-label mb-3">THEATER MAP // MIDDLE EAST</div>
+        <div class="relative w-full" style="height: 340px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,40,40,0.15); border-radius: 4px; overflow: hidden;">
+
+          <!-- Background grid -->
+          <svg width="100%" height="100%" style="position:absolute;inset:0;">
+            <defs>
+              <pattern id="smallGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(255,40,40,0.06)" stroke-width="0.5"/>
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#smallGrid)" />
+          </svg>
+
+          <!-- Country labels and positions (approximate Middle East layout) -->
+          <svg viewBox="0 0 600 340" width="100%" height="100%" style="position:absolute;inset:0;">
+
+            <!-- Strike lines from Iran to targets -->
+            <defs>
+              <marker id="arrowRed" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+                <path d="M0,0 L0,6 L6,3 z" fill="#ff2222" opacity="0.7"/>
+              </marker>
+              <marker id="arrowOrange" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+                <path d="M0,0 L0,6 L6,3 z" fill="#ff8800" opacity="0.7"/>
+              </marker>
+            </defs>
+
+            <!-- Iran to UAE -->
+            <line x1="390" y1="150" x2="330" y2="240" stroke="#ff2222" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrowRed)" opacity="0.8"/>
+            <!-- Iran to Qatar -->
+            <line x1="385" y1="152" x2="295" y2="230" stroke="#ff4400" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrowRed)" opacity="0.6"/>
+            <!-- Iran to Kuwait -->
+            <line x1="380" y1="148" x2="300" y2="175" stroke="#ff4400" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrowRed)" opacity="0.6"/>
+            <!-- Iran to Bahrain -->
+            <line x1="383" y1="150" x2="308" y2="210" stroke="#ff4400" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrowRed)" opacity="0.6"/>
+            <!-- Iran to Saudi -->
+            <line x1="378" y1="155" x2="280" y2="200" stroke="#ff4400" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrowRed)" opacity="0.5"/>
+            <!-- Iran to Israel -->
+            <line x1="375" y1="145" x2="215" y2="148" stroke="#ff6600" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrowRed)" opacity="0.6"/>
+            <!-- Iran to Iraq -->
+            <line x1="374" y1="147" x2="330" y2="140" stroke="#ff8800" stroke-width="1" stroke-dasharray="3,2" marker-end="url(#arrowRed)" opacity="0.5"/>
+
+            <!-- US/Israel strikes on Iran (blue) -->
+            <line x1="215" y1="145" x2="375" y2="148" stroke="#4488ff" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrowOrange)" opacity="0.6"/>
+            <!-- carrier group -->
+            <line x1="420" y1="290" x2="385" y2="160" stroke="#4488ff" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrowOrange)" opacity="0.5"/>
+
+            <!-- Country outlines (simplified blobs) -->
+            <!-- Iran -->
+            <ellipse cx="390" cy="148" rx="45" ry="35" fill="rgba(255,30,30,0.08)" stroke="rgba(255,30,30,0.4)" stroke-width="1.5"/>
+            <text x="390" y="145" text-anchor="middle" fill="#ff4444" font-size="11" font-family="Share Tech Mono" font-weight="bold">IRAN</text>
+            <text x="390" y="158" text-anchor="middle" fill="rgba(255,60,60,0.6)" font-size="8" font-family="Share Tech Mono">HOSTILE</text>
+
+            <!-- UAE -->
+            <ellipse cx="345" cy="245" rx="28" ry="16" fill="rgba(255,180,0,0.06)" stroke="rgba(255,180,0,0.4)" stroke-width="1"/>
+            <text x="345" y="242" text-anchor="middle" fill="#ffcc44" font-size="10" font-family="Share Tech Mono">UAE</text>
+            <text x="345" y="254" text-anchor="middle" fill="rgba(255,180,0,0.5)" font-size="7" font-family="Share Tech Mono">UNDER ATTACK</text>
+            <!-- UAE dot -->
+            <circle cx="345" cy="245" r="4" fill="#ff2222" opacity="0.9">
+              <animate attributeName="r" values="4;8;4" dur="1.5s" repeatCount="indefinite"/>
+              <animate attributeName="opacity" values="0.9;0.3;0.9" dur="1.5s" repeatCount="indefinite"/>
+            </circle>
+
+            <!-- Saudi Arabia -->
+            <ellipse cx="280" cy="205" rx="38" ry="30" fill="rgba(100,100,100,0.05)" stroke="rgba(150,150,150,0.2)" stroke-width="1"/>
+            <text x="280" y="202" text-anchor="middle" fill="#aaaaaa" font-size="9" font-family="Share Tech Mono">SAUDI</text>
+            <text x="280" y="213" text-anchor="middle" fill="rgba(150,150,150,0.4)" font-size="7" font-family="Share Tech Mono">TARGETED</text>
+
+            <!-- Israel -->
+            <ellipse cx="210" cy="148" rx="18" ry="14" fill="rgba(0,180,255,0.06)" stroke="rgba(0,180,255,0.35)" stroke-width="1"/>
+            <text x="210" y="145" text-anchor="middle" fill="#44aaff" font-size="9" font-family="Share Tech Mono">ISR</text>
+            <text x="210" y="156" text-anchor="middle" fill="rgba(0,150,255,0.5)" font-size="7" font-family="Share Tech Mono">ALLIED</text>
+
+            <!-- Kuwait -->
+            <ellipse cx="305" cy="172" rx="14" ry="10" fill="rgba(100,100,100,0.05)" stroke="rgba(150,150,150,0.2)" stroke-width="0.5"/>
+            <text x="305" y="175" text-anchor="middle" fill="#888888" font-size="8" font-family="Share Tech Mono">KWT</text>
+
+            <!-- Qatar -->
+            <ellipse cx="300" cy="228" rx="12" ry="9" fill="rgba(100,100,100,0.05)" stroke="rgba(150,150,150,0.2)" stroke-width="0.5"/>
+            <text x="300" y="231" text-anchor="middle" fill="#888888" font-size="8" font-family="Share Tech Mono">QAT</text>
+
+            <!-- Bahrain -->
+            <circle cx="315" cy="213" r="6" fill="rgba(100,100,100,0.05)" stroke="rgba(150,150,150,0.2)" stroke-width="0.5"/>
+            <text x="315" y="216" text-anchor="middle" fill="#888888" font-size="7" font-family="Share Tech Mono">BHR</text>
+
+            <!-- Iraq -->
+            <ellipse cx="335" cy="138" rx="22" ry="18" fill="rgba(100,100,100,0.04)" stroke="rgba(150,150,150,0.15)" stroke-width="0.5"/>
+            <text x="335" y="140" text-anchor="middle" fill="#777" font-size="8" font-family="Share Tech Mono">IRAQ</text>
+
+            <!-- Oman -->
+            <ellipse cx="390" cy="252" rx="18" ry="22" fill="rgba(0,200,100,0.05)" stroke="rgba(0,200,100,0.2)" stroke-width="0.5"/>
+            <text x="390" y="254" text-anchor="middle" fill="#44cc88" font-size="8" font-family="Share Tech Mono">OMAN</text>
+            <text x="390" y="264" text-anchor="middle" fill="rgba(0,200,100,0.4)" font-size="6" font-family="Share Tech Mono">SAFE CORRIDOR</text>
+
+            <!-- US Carrier Group -->
+            <g>
+              <polygon points="430,295 420,285 440,285" fill="rgba(0,100,255,0.3)" stroke="#4488ff" stroke-width="1"/>
+              <text x="430" y="308" text-anchor="middle" fill="#4488ff" font-size="8" font-family="Share Tech Mono">US CENTCOM</text>
+              <text x="430" y="318" text-anchor="middle" fill="rgba(68,136,255,0.5)" font-size="7" font-family="Share Tech Mono">~2000 STRIKES</text>
+            </g>
+
+            <!-- Lebanon -->
+            <ellipse cx="220" cy="130" rx="10" ry="8" fill="rgba(255,100,0,0.06)" stroke="rgba(255,100,0,0.3)" stroke-width="0.5"/>
+            <text x="220" y="133" text-anchor="middle" fill="#ff8844" font-size="7" font-family="Share Tech Mono">LBN</text>
+
+            <!-- Strait of Hormuz marker -->
+            <text x="370" y="225" text-anchor="middle" fill="#ff2222" font-size="7" font-family="Share Tech Mono" opacity="0.8">⚠ HORMUZ</text>
+            <text x="370" y="233" text-anchor="middle" fill="rgba(255,30,30,0.6)" font-size="6" font-family="Share Tech Mono">CLOSED</text>
+
+            <!-- Legend -->
+            <line x1="20" y1="310" x2="45" y2="310" stroke="#ff2222" stroke-width="1.5" stroke-dasharray="4,3"/>
+            <text x="50" y="313" fill="#ff4444" font-size="7" font-family="Share Tech Mono">IRAN STRIKES</text>
+            <line x1="20" y1="322" x2="45" y2="322" stroke="#4488ff" stroke-width="1.5" stroke-dasharray="6,3"/>
+            <text x="50" y="325" fill="#4488ff" font-size="7" font-family="Share Tech Mono">US/ISR STRIKES</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- TIMELINE -->
+      <div class="stat-card p-4">
+        <div class="section-label mb-3">EVENT TIMELINE</div>
+        <div class="space-y-0 timeline-line pl-4">
+
+          <div class="relative pb-4">
+            <div class="timeline-dot absolute -left-1 top-1"></div>
+            <div class="mono text-xs text-red-400 mb-0.5">FEB 27</div>
+            <div class="text-sm font-semibold text-white">Oman announces "breakthrough" peace deal</div>
+            <div class="mono text-xs text-gray-500">Iran agrees to no enrichment. Ignored.</div>
+          </div>
+
+          <div class="relative pb-4">
+            <div class="timeline-dot absolute -left-1 top-1"></div>
+            <div class="mono text-xs text-red-400 mb-0.5">FEB 28 · 00:00</div>
+            <div class="text-sm font-semibold text-white">Op Roaring Lion / Epic Fury begins</div>
+            <div class="mono text-xs text-gray-500">US + Israel strike Tehran, Isfahan, Qom. Khamenei killed.</div>
+          </div>
+
+          <div class="relative pb-4">
+            <div class="timeline-dot absolute -left-1 top-1"></div>
+            <div class="mono text-xs text-red-400 mb-0.5">FEB 28 · 06:00</div>
+            <div class="text-sm font-semibold text-white">Iran launches Op True Promise IV</div>
+            <div class="mono text-xs text-gray-500">First ballistic salvos hit UAE. DXB evacuated.</div>
+          </div>
+
+          <div class="relative pb-4">
+            <div class="timeline-dot absolute -left-1 top-1"></div>
+            <div class="mono text-xs text-red-400 mb-0.5">MAR 01</div>
+            <div class="text-sm font-semibold text-white">Hormuz closed. Burj Al Arab hit.</div>
+            <div class="mono text-xs text-gray-500">Hezbollah joins. Qatar, Bahrain, Kuwait struck.</div>
+          </div>
+
+          <div class="relative pb-4">
+            <div class="timeline-dot absolute -left-1 top-1"></div>
+            <div class="mono text-xs text-red-400 mb-0.5">MAR 02</div>
+            <div class="text-sm font-semibold text-white">US Consulate Dubai struck</div>
+            <div class="mono text-xs text-gray-500">US sub sinks IRGC frigate. UAE stock -4.9%.</div>
+          </div>
+
+          <div class="relative pb-4">
+            <div class="timeline-dot absolute -left-1 top-1"></div>
+            <div class="mono text-xs text-red-400 mb-0.5">MAR 03</div>
+            <div class="text-sm font-semibold text-white">UAE weighs military strike on Iran</div>
+            <div class="mono text-xs text-gray-500">UAE, Qatar: Iran "crossed red line." GCC joint statement.</div>
+          </div>
+
+          <div class="relative pb-4">
+            <div class="timeline-dot absolute -left-1 top-1" style="border-color:#ff8800;"></div>
+            <div class="mono text-xs text-orange-400 mb-0.5">MAR 04</div>
+            <div class="text-sm font-semibold text-white">Kurdish ground offensive in NW Iran</div>
+            <div class="mono text-xs text-gray-500">US Senate: 53-47 backs Trump war powers.</div>
+          </div>
+
+          <div class="relative">
+            <div class="timeline-dot absolute -left-1 top-1 animate-pulse" style="border-color:#ffcc00; background:#ffcc00;"></div>
+            <div class="mono text-xs text-yellow-400 mb-0.5">MAR 05 · NOW</div>
+            <div class="text-sm font-semibold text-white">Iran missile rate declining</div>
+            <div class="mono text-xs text-gray-500">CENTCOM claims launcher destruction success. Flights partial.</div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- THIRD ROW: Targets + Air Defense + Countries -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+      <!-- HIT TARGETS IN UAE -->
+      <div class="stat-card p-4">
+        <div class="section-label mb-3">CONFIRMED STRIKES // UAE</div>
+        <div class="space-y-2">
+          <div class="flex items-start gap-2 p-2 rounded" style="background:rgba(255,30,30,0.07);">
+            <span class="text-red-500 mono text-xs mt-0.5">●</span>
+            <div>
+              <div class="text-sm font-semibold">Dubai Int'l Airport (DXB)</div>
+              <div class="mono text-xs text-gray-500">Terminal 3 struck · 4 staff WIA · evacuated</div>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 p-2 rounded" style="background:rgba(255,30,30,0.07);">
+            <span class="text-red-500 mono text-xs mt-0.5">●</span>
+            <div>
+              <div class="text-sm font-semibold">Abu Dhabi Airport (AUH)</div>
+              <div class="mono text-xs text-gray-500">1 KIA (Pakistani) · 7 WIA · drone strike</div>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 p-2 rounded" style="background:rgba(255,60,0,0.06);">
+            <span class="text-orange-500 mono text-xs mt-0.5">●</span>
+            <div>
+              <div class="text-sm font-semibold">Fairmont The Palm · Palm Jumeirah</div>
+              <div class="mono text-xs text-gray-500">Shahed drone · explosion + fire · 4 WIA</div>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 p-2 rounded" style="background:rgba(255,60,0,0.06);">
+            <span class="text-orange-500 mono text-xs mt-0.5">●</span>
+            <div>
+              <div class="text-sm font-semibold">Burj Al Arab</div>
+              <div class="mono text-xs text-gray-500">Damaged by interception debris</div>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 p-2 rounded" style="background:rgba(255,60,0,0.06);">
+            <span class="text-orange-500 mono text-xs mt-0.5">●</span>
+            <div>
+              <div class="text-sm font-semibold">Jebel Ali Port</div>
+              <div class="mono text-xs text-gray-500">Fire from aerial interception debris</div>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 p-2 rounded" style="background:rgba(200,100,0,0.06);">
+            <span class="text-yellow-600 mono text-xs mt-0.5">●</span>
+            <div>
+              <div class="text-sm font-semibold">US Consulate · Dubai</div>
+              <div class="mono text-xs text-gray-500">Drone strike · fire · no casualties</div>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 p-2 rounded" style="background:rgba(200,100,0,0.06);">
+            <span class="text-yellow-600 mono text-xs mt-0.5">●</span>
+            <div>
+              <div class="text-sm font-semibold">Al Dhafra Air Base · Abu Dhabi</div>
+              <div class="mono text-xs text-gray-500">Primary US military target · defended</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AIR DEFENSE BREAKDOWN -->
+      <div class="stat-card p-4">
+        <div class="section-label mb-3">UAE AIR DEFENSE SYSTEMS</div>
+        <div class="space-y-3">
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-sm font-bold text-green-400">THAAD</span>
+              <span class="mono text-xs text-gray-400">TIER 1 · HIGH ALT</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded h-2">
+              <div class="bar-fill bg-green-500" style="width:95%"></div>
+            </div>
+            <div class="mono text-xs text-gray-500 mt-1">Mach 8 · 150km altitude · 200km range</div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-sm font-bold text-blue-400">PATRIOT PAC-3</span>
+              <span class="mono text-xs text-gray-400">TIER 2 · MID ALT</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded h-2">
+              <div class="bar-fill bg-blue-500" style="width:82%"></div>
+            </div>
+            <div class="mono text-xs text-gray-500 mt-1">US-supplied · backup to THAAD</div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-sm font-bold text-purple-400">BARAK-8 (ISR)</span>
+              <span class="mono text-xs text-gray-400">TIER 2 · NAVAL</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded h-2">
+              <div class="bar-fill bg-purple-500" style="width:78%"></div>
+            </div>
+            <div class="mono text-xs text-gray-500 mt-1">Israeli-supplied · drone intercept specialist</div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-sm font-bold text-yellow-400">PANTSIR-S1 (RUS)</span>
+              <span class="mono text-xs text-gray-400">TIER 3 · SHORT</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded h-2">
+              <div class="bar-fill bg-yellow-500" style="width:65%"></div>
+            </div>
+            <div class="mono text-xs text-gray-500 mt-1">Russian-made · low altitude close defense</div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-sm font-bold text-orange-400">SKYKNIGHT (UAE)</span>
+              <span class="mono text-xs text-gray-400">TIER 3 · HOMEGROWN</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded h-2">
+              <div class="bar-fill bg-orange-500" style="width:60%"></div>
+            </div>
+            <div class="mono text-xs text-gray-500 mt-1">UAE domestic system · final layer</div>
+          </div>
+
+          <div class="mt-4 p-3 rounded" style="background:rgba(255,180,0,0.07); border:1px solid rgba(255,180,0,0.2);">
+            <div class="mono text-xs text-yellow-400 mb-1">⚠ INTERCEPTOR STOCKPILE WARNING</div>
+            <div class="mono text-xs text-gray-400">US reportedly stonewalling Gulf states on resupply. Each Iranian drone costs ~$20K. Each intercept: $300K–$3M. Cost ratio: 15–35x against UAE.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- COUNTRIES + CONFLICT STATUS -->
+      <div class="stat-card p-4">
+        <div class="section-label mb-3">NATIONS STATUS BOARD</div>
+        <div class="space-y-2">
+
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(255,30,30,0.08);">
+            <div>
+              <div class="text-sm font-bold">🇮🇷 Iran</div>
+              <div class="mono text-xs text-gray-500">1,230+ KIA · 2,000 sites struck</div>
+            </div>
+            <span class="country-badge tag-hostile px-2 py-0.5 font-bold text-xs">HOSTILE</span>
+          </div>
+
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(0,100,255,0.06);">
+            <div>
+              <div class="text-sm font-bold">🇺🇸 United States</div>
+              <div class="mono text-xs text-gray-500">6 KIA · CENTCOM leading strikes</div>
+            </div>
+            <span class="country-badge tag-allied px-2 py-0.5 font-bold text-xs">BELLIGERENT</span>
+          </div>
+
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(0,100,255,0.06);">
+            <div>
+              <div class="text-sm font-bold">🇮🇱 Israel</div>
+              <div class="mono text-xs text-gray-500">Op Roaring Lion · Lebanon front open</div>
+            </div>
+            <span class="country-badge tag-allied px-2 py-0.5 font-bold text-xs">BELLIGERENT</span>
+          </div>
+
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(255,180,0,0.06);">
+            <div>
+              <div class="text-sm font-bold">🇦🇪 UAE</div>
+              <div class="mono text-xs text-gray-500">Most targeted · weighing retaliation</div>
+            </div>
+            <span class="country-badge tag-neutral px-2 py-0.5 font-bold text-xs">DEFENDER</span>
+          </div>
+
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(100,100,100,0.05);">
+            <div>
+              <div class="text-sm font-bold">🇸🇦 Saudi Arabia</div>
+              <div class="mono text-xs text-gray-500">Targeted · joint GCC condemnation</div>
+            </div>
+            <span class="country-badge tag-neutral px-2 py-0.5 font-bold text-xs">TARGETED</span>
+          </div>
+
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(100,100,100,0.05);">
+            <div>
+              <div class="text-sm font-bold">🇶🇦 Qatar</div>
+              <div class="mono text-xs text-gray-500">Al Udeid base targeted · "red line" crossed</div>
+            </div>
+            <span class="country-badge tag-neutral px-2 py-0.5 font-bold text-xs">TARGETED</span>
+          </div>
+
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(0,200,100,0.05);">
+            <div>
+              <div class="text-sm font-bold">🇴🇲 Oman</div>
+              <div class="mono text-xs text-gray-500">Repatriation corridor · relatively stable</div>
+            </div>
+            <span class="country-badge tag-allied px-2 py-0.5 font-bold text-xs">SAFE ROUTE</span>
+          </div>
+
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(100,100,100,0.05);">
+            <div>
+              <div class="text-sm font-bold">🇱🇧 Lebanon (Hezbollah)</div>
+              <div class="mono text-xs text-gray-500">Joined war after Khamenei assassination</div>
+            </div>
+            <span class="country-badge tag-hostile px-2 py-0.5 font-bold text-xs">HOSTILE</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- THREAT LEVEL + ECONOMIC IMPACT -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+      <!-- THREAT LEVEL -->
+      <div class="stat-card p-4 border-glow-red">
+        <div class="section-label mb-3">REGIONAL THREAT ASSESSMENT</div>
+        <div class="space-y-3">
+          <div>
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-sm font-bold text-white">UAE</span>
+              <span class="mono text-xs text-red-400">CRITICAL</span>
+            </div>
+            <div class="flex gap-0.5">
+              <div class="threat-segment bg-red-600"></div>
+              <div class="threat-segment bg-red-600"></div>
+              <div class="threat-segment bg-red-600"></div>
+              <div class="threat-segment bg-red-600"></div>
+              <div class="threat-segment bg-red-500 animate-pulse"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-sm font-bold text-white">Israel</span>
+              <span class="mono text-xs text-red-400">CRITICAL</span>
+            </div>
+            <div class="flex gap-0.5">
+              <div class="threat-segment bg-red-600"></div>
+              <div class="threat-segment bg-red-600"></div>
+              <div class="threat-segment bg-red-600"></div>
+              <div class="threat-segment bg-red-600"></div>
+              <div class="threat-segment bg-red-500 animate-pulse"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-sm font-bold text-white">Qatar / Bahrain / Kuwait</span>
+              <span class="mono text-xs text-orange-400">SEVERE</span>
+            </div>
+            <div class="flex gap-0.5">
+              <div class="threat-segment bg-orange-600"></div>
+              <div class="threat-segment bg-orange-600"></div>
+              <div class="threat-segment bg-orange-600"></div>
+              <div class="threat-segment bg-orange-400"></div>
+              <div class="threat-segment bg-gray-700"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-sm font-bold text-white">Saudi Arabia</span>
+              <span class="mono text-xs text-orange-400">HIGH</span>
+            </div>
+            <div class="flex gap-0.5">
+              <div class="threat-segment bg-orange-600"></div>
+              <div class="threat-segment bg-orange-600"></div>
+              <div class="threat-segment bg-orange-400"></div>
+              <div class="threat-segment bg-gray-700"></div>
+              <div class="threat-segment bg-gray-700"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-sm font-bold text-white">Oman</span>
+              <span class="mono text-xs text-yellow-400">ELEVATED</span>
+            </div>
+            <div class="flex gap-0.5">
+              <div class="threat-segment bg-yellow-600"></div>
+              <div class="threat-segment bg-yellow-400"></div>
+              <div class="threat-segment bg-gray-700"></div>
+              <div class="threat-segment bg-gray-700"></div>
+              <div class="threat-segment bg-gray-700"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ECONOMIC IMPACT -->
+      <div class="stat-card p-4">
+        <div class="section-label mb-3">ECONOMIC IMPACT INDICATORS</div>
+        <div class="grid grid-cols-2 gap-3">
+
+          <div class="p-3 rounded" style="background:rgba(255,30,30,0.07); border:1px solid rgba(255,30,30,0.2);">
+            <div class="mono text-xs text-red-400 mb-1">HORMUZ STATUS</div>
+            <div class="orbitron text-xl font-black text-red-500">CLOSED</div>
+            <div class="mono text-xs text-gray-500 mt-1">~20% global oil supply blocked</div>
+          </div>
+
+          <div class="p-3 rounded" style="background:rgba(255,140,0,0.07); border:1px solid rgba(255,140,0,0.2);">
+            <div class="mono text-xs text-orange-400 mb-1">OIL PRICE TRAJECTORY</div>
+            <div class="orbitron text-xl font-black text-orange-400">$100+</div>
+            <div class="mono text-xs text-gray-500 mt-1">Analyst projection if Hormuz stays closed</div>
+          </div>
+
+          <div class="p-3 rounded" style="background:rgba(255,60,0,0.06); border:1px solid rgba(255,60,0,0.15);">
+            <div class="mono text-xs text-red-400 mb-1">DUBAI STOCKS (DFM)</div>
+            <div class="orbitron text-xl font-black text-red-500">-4.9%</div>
+            <div class="mono text-xs text-gray-500 mt-1">Worst day since May 2022</div>
+          </div>
+
+          <div class="p-3 rounded" style="background:rgba(255,60,0,0.06); border:1px solid rgba(255,60,0,0.15);">
+            <div class="mono text-xs text-red-400 mb-1">ABU DHABI STOCKS (ADX)</div>
+            <div class="orbitron text-xl font-black text-red-500">-3.0%</div>
+            <div class="mono text-xs text-gray-500 mt-1">Markets reopened after 2-day closure</div>
+          </div>
+
+          <div class="p-3 rounded" style="background:rgba(255,180,0,0.06); border:1px solid rgba(255,180,0,0.15);">
+            <div class="mono text-xs text-yellow-400 mb-1">US GAS PRICES</div>
+            <div class="orbitron text-xl font-black text-yellow-400">+12¢</div>
+            <div class="mono text-xs text-gray-500 mt-1">Per gallon Monday · largest spike in 4 yrs</div>
+          </div>
+
+          <div class="p-3 rounded" style="background:rgba(100,100,100,0.05); border:1px solid rgba(150,150,150,0.1);">
+            <div class="mono text-xs text-gray-400 mb-1">UAE DEFENSE SPEND</div>
+            <div class="orbitron text-xl font-black text-white">$2.6B</div>
+            <div class="mono text-xs text-gray-500 mt-1">Estimated air defense cost (6 days)</div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM: OSINT SOURCES + FLIGHT STATUS -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+      <!-- FLIGHT STATUS -->
+      <div class="stat-card p-4">
+        <div class="section-label mb-3">AVIATION STATUS // UAE</div>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(255,180,0,0.06);">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-yellow-400"></span>
+              <span class="text-sm font-bold">Emirates (EK)</span>
+            </div>
+            <span class="mono text-xs text-yellow-400">PARTIAL RESUME</span>
+          </div>
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(255,180,0,0.06);">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-yellow-400"></span>
+              <span class="text-sm font-bold">Etihad (EY)</span>
+            </div>
+            <span class="mono text-xs text-yellow-400">LIMITED OPS</span>
+          </div>
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(255,30,30,0.07);">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-red-500"></span>
+              <span class="text-sm font-bold">Singapore Airlines (SQ)</span>
+            </div>
+            <span class="mono text-xs text-red-400">CANCELLED TO MAR 7</span>
+          </div>
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(255,30,30,0.07);">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-red-500"></span>
+              <span class="text-sm font-bold">Air India (AI)</span>
+            </div>
+            <span class="mono text-xs text-red-400">SUSPENDED</span>
+          </div>
+          <div class="flex items-center justify-between p-2 rounded" style="background:rgba(255,30,30,0.07);">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-red-500"></span>
+              <span class="text-sm font-bold">Qatar Airways (QR)</span>
+            </div>
+            <span class="mono text-xs text-red-400">SUSPENDED</span>
+          </div>
+          <div class="p-3 mt-2 rounded" style="background:rgba(255,30,30,0.08); border:1px solid rgba(255,30,30,0.25);">
+            <div class="mono text-xs text-red-400 font-bold">⚠ DO NOT GO TO DXB / AUH WITHOUT AIRLINE CONFIRMATION</div>
+            <div class="mono text-xs text-gray-500 mt-1">Schedules unstable. Flights diverted mid-approach during active salvos.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- OSINT SOURCES -->
+      <div class="stat-card p-4">
+        <div class="section-label mb-3">OSINT SOURCES // VERIFY HERE</div>
+        <div class="space-y-2">
+          <a href="https://iranwarlive.com" target="_blank" class="flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors" style="border:1px solid rgba(255,40,40,0.2);">
+            <div>
+              <div class="text-sm font-bold text-red-400">IranWarLive.com</div>
+              <div class="mono text-xs text-gray-500">Live automated OSINT threat map · real-time</div>
+            </div>
+            <span class="mono text-xs text-green-400">LIVE ↗</span>
+          </a>
+          <a href="https://www.aljazeera.com/news/liveblog/2026/3/5/iran-live-us-senate-backs-trumps-attacks-on-tehran-israel-pounds-lebanon" target="_blank" class="flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors" style="border:1px solid rgba(255,255,255,0.08);">
+            <div>
+              <div class="text-sm font-bold">Al Jazeera Live Blog</div>
+              <div class="mono text-xs text-gray-500">Day 6 updates · most comprehensive</div>
+            </div>
+            <span class="mono text-xs text-blue-400">LIVE ↗</span>
+          </a>
+          <a href="https://en.wikipedia.org/wiki/2026_Iranian_strikes_on_the_United_Arab_Emirates" target="_blank" class="flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors" style="border:1px solid rgba(255,255,255,0.08);">
+            <div>
+              <div class="text-sm font-bold">Wikipedia · UAE Strikes</div>
+              <div class="mono text-xs text-gray-500">Verified timeline + casualty data</div>
+            </div>
+            <span class="mono text-xs text-gray-400">REF ↗</span>
+          </a>
+          <a href="https://www.criticalthreats.org/analysis/iran-update-evening-special-report-march-3-2026" target="_blank" class="flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors" style="border:1px solid rgba(255,255,255,0.08);">
+            <div>
+              <div class="text-sm font-bold">Critical Threats · AEI</div>
+              <div class="mono text-xs text-gray-500">Military analysis · evening special reports</div>
+            </div>
+            <span class="mono text-xs text-gray-400">ANALYSIS ↗</span>
+          </a>
+          <a href="https://edition.cnn.com/world/live-news/iran-war-us-israel-trump-03-05-26" target="_blank" class="flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors" style="border:1px solid rgba(255,255,255,0.08);">
+            <div>
+              <div class="text-sm font-bold">CNN Live Updates</div>
+              <div class="mono text-xs text-gray-500">Breaking news feed · Mar 5</div>
+            </div>
+            <span class="mono text-xs text-blue-400">LIVE ↗</span>
+          </a>
+          <a href="https://flightradar24.com" target="_blank" class="flex items-center justify-between p-2 rounded hover:bg-white/5 transition-colors" style="border:1px solid rgba(255,255,255,0.08);">
+            <div>
+              <div class="text-sm font-bold">Flightradar24</div>
+              <div class="mono text-xs text-gray-500">Live airspace · track UAE flight activity</div>
+            </div>
+            <span class="mono text-xs text-green-400">LIVE ↗</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="text-center py-4 border-t border-white/5 mt-4">
+      <div class="mono text-xs text-gray-600">GULF WAR SITUATION MONITOR · BUILT BY FRIDAY AI · DATA FROM VERIFIED OSINT SOURCES</div>
+      <div class="mono text-xs text-gray-700 mt-1">NOT AN OFFICIAL GOVERNMENT SOURCE · FOR INFORMATIONAL USE ONLY · VERIFY WITH PRIMARY SOURCES</div>
+    </div>
+
+  </div>
+
+  <script>
+    // Live clock
+    function updateClock() {
+      const now = new Date();
+      const h = String(now.getUTCHours()).padStart(2,'0');
+      const m = String(now.getUTCMinutes()).padStart(2,'0');
+      const s = String(now.getUTCSeconds()).padStart(2,'0');
+      document.getElementById('clock').textContent = h + ':' + m + ':' + s + ' UTC';
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // Animate progress bars on load
+    document.addEventListener('DOMContentLoaded', () => {
+      const bars = document.querySelectorAll('.bar-fill');
+      bars.forEach(bar => {
+        const w = bar.style.width;
+        bar.style.width = '0';
+        setTimeout(() => { bar.style.width = w; }, 300);
+      });
+    });
+  </script>
+
+</body>
+</html>
